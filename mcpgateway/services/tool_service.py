@@ -486,6 +486,16 @@ class ToolService:
                 team_id=team_id,
                 owner_email=owner_email or created_by,
                 visibility=visibility,
+                # passthrough REST tools fields
+                base_url=tool.base_url if tool.integration_type == "REST" else None,
+                path_template=tool.path_template if tool.integration_type == "REST" else None,
+                query_mapping=tool.query_mapping if tool.integration_type == "REST" else None,
+                header_mapping=tool.header_mapping if tool.integration_type == "REST" else None,
+                timeout_ms=tool.timeout_ms if tool.integration_type == "REST" else None,
+                expose_passthrough=(tool.expose_passthrough if tool.integration_type == "REST" and tool.expose_passthrough is not None else True) if tool.integration_type == "REST" else None,
+                allowlist=tool.allowlist if tool.integration_type == "REST" else None,
+                plugin_chain_pre=tool.plugin_chain_pre if tool.integration_type == "REST" else None,
+                plugin_chain_post=tool.plugin_chain_post if tool.integration_type == "REST" else None,
             )
 
             db.add(db_tool)
@@ -624,6 +634,9 @@ class ToolService:
 
         query = select(DbTool)
 
+        offset = 0
+        per_page = settings.pagination_min_page_size
+
         # Apply active/inactive filter
         if not include_inactive:
             query = query.where(DbTool.enabled.is_(True))
@@ -639,6 +652,8 @@ class ToolService:
             access_conditions.append(and_(DbTool.team_id == team_id, DbTool.owner_email == user_email))
 
             query = query.where(or_(*access_conditions))
+
+            query = query.offset(offset).limit(per_page)
         else:
             # Get user's accessible teams
             # Build access conditions following existing patterns
@@ -656,6 +671,8 @@ class ToolService:
             access_conditions.append(DbTool.visibility == "public")
 
             query = query.where(or_(*access_conditions))
+
+            query = query.offset(offset).limit(per_page)
 
         # Apply visibility filter if specified
         if visibility:
